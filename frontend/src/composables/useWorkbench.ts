@@ -169,12 +169,12 @@ export function useWorkbench(moduleKey: () => string) {
       const target = targets[action]
       if (!target) return false
       const targetIndex = meta.value.statuses.indexOf(target)
-      return targetIndex > currentIndex || action.includes('退回') || action.includes('重查') || action.includes('更新')
+      return targetIndex > currentIndex || action.includes('退回') || action.includes('重查') || action.includes('收回') || action.includes('重新确认') || action.includes('更新')
     })
   }
 
   function isWarnAction(action: string): boolean {
-    return action.includes('退回') || action.includes('报修') || action.includes('重查')
+    return action.includes('退回') || action.includes('报修') || action.includes('重查') || action.includes('收回')
   }
 
   function isActionDisabled(action: string, _row: EntryRow): boolean {

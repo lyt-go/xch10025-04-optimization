@@ -5,6 +5,7 @@ from fastapi import APIRouter, Query, Path, HTTPException
 
 from app.store import store
 from app.services import service_for, SERVICES
+from app.services import coverage
 
 router = APIRouter(prefix="/api/cross", tags=["跨模块分析"])
 
@@ -148,3 +149,53 @@ def module_snapshot() -> dict:
         snapshot["downstream_count"] = len(refs["downstream"])
         snapshots.append(snapshot)
     return {"snapshots": snapshots, "total_modules": len(snapshots)}
+
+
+@router.get("/withdrawn-segments")
+def withdrawn_segments(
+    species: str | None = Query(default=None, description="按目标物种过滤"),
+    year: str | None = Query(default=None, description="按普查年份过滤，如 2026"),
+) -> dict:
+    """查询已被收回的具体区段确认。
+
+    用于年度续办时核对：返回每条收回记录的普查 id、所属分区/区段、
+    原核准日（首次核准日）与收回时间/原因，二者分别判断、互不混淆。
+    其他区段仍有效的独立确认不会出现在此清单中。
+    """
+    items = coverage.list_withdrawn_segments(species=species, year=year)
+    return {"items": items, "total": len(items)}
+
+
+@router.get("/annual-credential/{report_id}")
+def annual_credential(report_id: int) -> dict:
+    """年度报告审核凭据与发布回执核对：发布前后均可回看每个物种实际采用哪条普查。"""
+    report = store.find("annual_summary", report_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail=f"总结报告 {report_id} 不存在或已归档")
+    year = coverage.report_year(report.get("报告年份"))
+    credential = report.get(coverage.CREDENTIAL_FIELD)
+    # 实时复核凭据引用的普查当前是否仍实际有效，便于续办时判断可采用范围
+    live_status: dict[str, dict] = {}
+    if isinstance(credential, dict):
+        for sp, detail in credential.get("物种凭据", {}).items():
+            referenced = [detail.get("主用依据", {})] + list(detail.get("备用依据", []))
+            live_status[sp] = {
+                str(item.get("census_id")): (
+                    coverage.is_effective_confirmation(
+                        store.find("population_census", int(item["census_id"])), year)
+                    if item.get("census_id") and store.find("population_census", int(item["census_id"]))
+                    else False
+                )
+                for item in referenced if item
+            }
+    return {
+        "report_id": report_id,
+        "报告年份": year,
+        "报告状态": report.get("status"),
+        "审核凭据": credential,
+        "发布回执": report.get(coverage.RECEIPT_FIELD),
+        "回核记录": report.get(coverage.RETURN_FIELD),
+        "凭据引用实时有效性": live_status,
+        "已收回区段": coverage.list_withdrawn_segments(
+            species=None, year=year or None),
+    }

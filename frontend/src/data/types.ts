@@ -5,7 +5,8 @@ export type EntryRow = {
   status: string
   pending: boolean
   abnormal: boolean
-  [field: string]: string | number | boolean
+  // 结构化留痕字段（审核凭据、发布回执、回核记录、确认收回等）允许对象或空值
+  [field: string]: string | number | boolean | object | null
 }
 
 export type ModuleMeta = {

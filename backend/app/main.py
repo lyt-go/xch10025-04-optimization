@@ -34,6 +34,25 @@ def overview() -> dict[str, object]:
     return store.overview()
 
 
+@app.post("/api/testing/reset")
+def reset_seed_data() -> dict[str, object]:
+    """测试夹具：仅本地环境可用，恢复全部模块的种子数据，供端到端场景隔离使用。"""
+    if settings.env != "local":
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404, detail="仅本地环境允许重置数据")
+    import json
+    from contextlib import closing
+    from app.seed import SEED_ROWS
+    with closing(store.connect()) as db, db:
+        db.execute("DELETE FROM modules")
+        db.executemany(
+            "INSERT INTO modules VALUES (?,?)",
+            [(name, json.dumps(rows, ensure_ascii=False))
+             for name, rows in SEED_ROWS.items()],
+        )
+    return {"ok": True, "modules": len(SEED_ROWS)}
+
+
 # 资源路由含 /api/{module}，必须放在 health / overview 之后注册，
 # 否则固定路径会被动态路径抢先匹配。
 for module in ROUTERS:
